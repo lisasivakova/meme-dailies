@@ -1,0 +1,57 @@
+name: Meme feed
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"      # every 3 hours
+  workflow_dispatch:             # "Run workflow" button
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy the app
+        run: |
+          mkdir -p _site
+          cp index.html manifest.json icon.png apple-touch-icon.png _site/
+
+      - name: Collect fresh memes
+        run: python3 scripts/build_feed.py
+
+      - name: Keep the schedule alive (GitHub pauses it after 60 quiet days)
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $((20*86400)) ]; then
+            date -u > .github/heartbeat.txt
+            git config user.name "meme-bot"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/heartbeat.txt
+            git commit -m "heartbeat [skip ci]"
+            git push || true
+          fi
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
