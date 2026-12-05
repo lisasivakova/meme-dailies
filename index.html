@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Meme Dailies</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Memes">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://wsrv.nl">
+<link rel="preconnect" href="https://meme-api.com">
+<style>
+:root{
+  --gl:max(20px,env(safe-area-inset-left,0px));
+  --gr:max(20px,env(safe-area-inset-right,0px));
+  --top:env(safe-area-inset-top,0px);
+  --bot:env(safe-area-inset-bottom,0px);
+  --ink2:#8c8c8c;
+  --line:#262626;
+  --font:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:var(--font);overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+svg{display:block}
+
+/* ---------- pager (feed + viewer) ---------- */
+.pager{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.pager::-webkit-scrollbar{display:none}
+.slide{position:relative;flex:0 0 100%;width:100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;display:flex;align-items:center;justify-content:center;padding:calc(var(--top) + 60px) 0 calc(var(--bot) + 116px)}
+.slide img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.slide.wait{color:var(--ink2);font-size:15px;text-align:center;padding-inline:40px;line-height:1.45}
+.slide.wait b{display:block;color:#fff;font-weight:700;font-size:20px;letter-spacing:-.01em;margin-bottom:6px}
+.dots{display:flex;gap:6px;justify-content:center;margin-bottom:18px}
+.dots i{width:7px;height:7px;border-radius:50%;background:#fff;animation:dot 1.2s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,80%,100%{opacity:.2;transform:scale(.8)}40%{opacity:1;transform:none}}
+.retry{margin-top:18px;height:44px;padding:0 22px;border-radius:99px;background:#fff;color:#000;font-weight:700;font-size:15px}
+
+/* ---------- top bar ---------- */
+.top{position:absolute;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:calc(var(--top) + 10px) var(--gr) 10px var(--gl);pointer-events:none}
+.top>*{pointer-events:auto}
+.brand{font-weight:800;font-size:16px;letter-spacing:-.02em}
+.galBtn{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px 0 12px;border-radius:99px;background:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);font-weight:700;font-size:15px}
+.galBtn .n{font-variant-numeric:tabular-nums}
+
+/* ---------- save button ---------- */
+.bottom{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 var(--gr) calc(var(--bot) + 24px) var(--gl);pointer-events:none}
+.heart{pointer-events:auto;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;transition:transform .15s,background .15s}
+.heart:active{transform:scale(.92)}
+.heart svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2;transition:fill .15s}
+.heart.on{background:#fff}
+.heart.on svg{fill:#000;stroke:#000}
+.heart.pop{animation:pop .35s}
+@keyframes pop{40%{transform:scale(1.18)}}
+.hint{font-size:13px;color:var(--ink2);transition:opacity .4s}
+.burst{position:absolute;left:50%;top:50%;width:110px;height:110px;margin:-55px 0 0 -55px;z-index:4;pointer-events:none;opacity:0}
+.burst svg{width:100%;height:100%;fill:#fff;filter:drop-shadow(0 4px 20px rgba(0,0,0,.5))}
+.burst.go{animation:burst .7s ease-out}
+@keyframes burst{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.05)}60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.1)}}
+
+/* ---------- gallery ---------- */
+.screen{position:fixed;inset:0;background:#000;z-index:20;display:none}
+.screen.open{display:block}
+#gal{overflow-y:auto;-webkit-overflow-scrolling:touch}
+.galHead{position:sticky;top:0;z-index:2;background:rgba(0,0,0,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);display:flex;align-items:flex-end;justify-content:space-between;padding:calc(var(--top) + 18px) var(--gr) 16px var(--gl)}
+.galHead h1{margin:0;font-weight:800;font-size:36px;letter-spacing:-.04em;line-height:1}
+.galHead p{margin:6px 0 0;color:var(--ink2);font-size:15px}
+.x{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.12);display:grid;place-items:center}
+.x svg{width:16px;height:16px;stroke:#fff;stroke-width:2.2}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding-bottom:calc(var(--bot) + 20px)}
+.grid button{aspect-ratio:1;overflow:hidden;background:#111}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.empty{padding:60px var(--gr) 0 var(--gl);color:var(--ink2);font-size:16px;line-height:1.5}
+.empty b{display:block;color:#fff;font-size:20px;margin-bottom:6px}
+
+/* ---------- viewer ---------- */
+#view .top .count{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.vbar{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;gap:12px;padding:0 var(--gr) calc(var(--bot) + 24px) var(--gl)}
+.pill{flex:1;height:54px;border-radius:99px;background:#fff;color:#000;font-weight:700;font-size:16px}
+.sq{flex:none;width:54px;height:54px;border-radius:50%;border:2px solid #fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+.sq svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2}
+.sq.warn{width:auto;padding:0 18px;border-radius:99px;border-color:#ff453a;color:#ff453a}
+
+.toast{position:fixed;left:50%;bottom:calc(var(--bot) + 120px);transform:translate(-50%,10px);z-index:40;background:#fff;color:#000;font-weight:700;font-size:15px;padding:12px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- feed -->
+<div id="feed" class="pager" aria-label="Memes"></div>
+<div class="burst" id="burst"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.7 1.2 5.3 3.1 1.6-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg></div>
+<div class="top">
+  <div class="brand">Meme Dailies</div>
+  <button class="galBtn" id="openGal" aria-label="Saved memes">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+    <span class="n" id="savedN">0</span>
+  </button>
+</div>
+<div class="bottom">
+  <div class="hint" id="hint">Swipe both ways · tap ♥ to save</div>
+  <button class="heart" id="heart" aria-label="Save to gallery"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.7 1.2 5.3 3.1 1.6-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg></button>
+</div>
+
+<!-- gallery -->
+<div class="screen" id="gal">
+  <div class="galHead">
+    <div><h1>Saved</h1><p id="galSub">0 memes</p></div>
+    <button class="x" data-close="gal" aria-label="Close"><svg viewBox="0 0 16 16"><path d="M2 2l12 12M14 2L2 14"/></svg></button>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- viewer -->
+<div class="screen" id="view">
+  <div id="vpager" class="pager"></div>
+  <div class="top">
+    <span class="count" id="vcount"></span>
+    <button class="x" data-close="view" aria-label="Close"><svg viewBox="0 0 16 16"><path d="M2 2l12 12M14 2L2 14"/></svg></button>
+  </div>
+  <div class="vbar">
+    <button class="pill" id="toPhotos">Save to Photos</button>
+    <button class="sq" id="unsave" aria-label="Remove from saved"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* =========================================================
+   Meme Dailies v3 — endless fresh memes
+   - Live search: Reddit (via meme-api.com) + Are.na, no daily limit
+   - Fresh only: Reddit posts ≤ 10 days old, Are.na blocks ≤ 60 days
+   - Repost check on this phone: perceptual fingerprint of every meme
+   - Filters: no NSFW, politics, hate, gaming/anime/superheroes/fan art,
+     English titles only
+   - Images go through wsrv.nl (free image CDN) so they arrive as JPEG,
+     sized for the phone, and can be saved to Photos.
+   ========================================================= */
+
+const MAX_AGE_DAYS = 10;        // reddit freshness
+const ARENA_MAX_DAYS = 60;      // are.na freshness
+const AHEAD = 12;               // memes kept ready in front of you
+const LS = "memeDailies.v3";
+
+// subreddit: weight (higher = shows up more often)
+const SUBS = {
+  me_irl:3, meirl:3, "2meirl4meirl":3, surrealmemes:2, ClassicalArtMemes:3, trippinthroughtime:2,
+  comedyheaven:2, absurdmemes:2, TherapyMemes:2, ArtHistoryMemes:2, antimeme:1,
+  wholesomememes:2, CuratedTumblr:2, NonPoliticalTwitter:3, okbuddyphd:1, BrandNewSentence:2,
+  boottoobig:1, okbuddycinephile:2, PhilosophyMemes:2, sciencememes:1, catmemes:2, dogmemes:2,
+  ProgrammerHumor:1, introvertmemes:1, ADHDmemes:1, MovieMemes:1,
+  tumblr:2, rareinsults:1, technicallythetruth:1, suspiciouslyspecific:1, mildlyinfuriating:1,
+  whenthe:1, notinteresting:1, hmmm:1, blursedimages:1, FellowKids:1, oddlyspecific:1, ExplainTheJoke:1, BikiniBottomTwitter:1, IllegallySmolCats:1
+};
+const ARENA = ["relatable-memes","memes-general","existentialist-memes","sacred-memes","memes-memes-memes"];
+
+const BLOCK = new RegExp("\\b(" + [
+  "trump","biden","kamala","harris","obama","putin","zelensk\\w*","ukrain\\w*","russia\\w*","israel\\w*","gaza","palestin\\w*","hamas",
+  "maga","democrat\\w*","republican\\w*","election\\w*","vot(e|ing|er)s?","politic\\w*","congress","senat\\w*","president\\w*",
+  "liberal\\w*","conservative\\w*","leftist\\w*","woke","elon","musk","abortion","nazi\\w*","hitler","isis","terror\\w*","war",
+  "shoot\\w*","guns?","rape\\w*","porn\\w*","sex\\w*","nsfw","nudes?","onlyfans","horny","cum","dick","boobs?","tits","penis","vagina",
+  "fortnite","gta( ?\\d)?","npcs?","call of duty","roblox","minecraft","pok[eé]mon","zelda","mario","nintendo","xbox","playstation","ps5","steam","gamers?","gaming","video ?games?",
+  "elden","skyrim","valorant","genshin","league of legends","anime","manga","waifu","marvel","batman","superman","spider-?man",
+  "avengers","fan ?art","iran\\w*","missiles?","idf","netanyahu","vance","tariffs?","white house","gop","dems","ice agents?","deport\\w*","immigra\\w*","communis\\w*","socialis\\w*","fascis\\w*","capitalis\\w*","billionaires?","bombs?","troops","army","soldiers?","incels?","bullets?","kill(s|ed|ing)?","murder\\w*","dead bod\\w*","retard\\w*","n[i1]gg\\w*","f[a@]g\\w*","tranny","kill (yo)?ur ?self","kys","suicid\\w*"
+].join("|") + ")\\b", "i");
+
+/* ---------- tiny helpers ---------- */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const getJSON = async (url, ms = 12000) => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { const r = await fetch(url, { cache: "no-store", signal: ac.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } };
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+let toastT;
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),1600); }
+const wsrv = u => "https://wsrv.nl/?url=" + encodeURIComponent(u) + "&w=1080&we&output=jpg&q=82";
+const weserv = u => "https://images.weserv.nl/?url=" + encodeURIComponent(u) + "&w=1080&we&output=jpg&q=82";
+
+/* ---------- per-phone memory ---------- */
+let st = { seen: [], hashes: [], hinted: false, migrated: false };
+try { Object.assign(st, JSON.parse(localStorage.getItem(LS) || "{}")); } catch (e) {}
+const seen = new Set(st.seen);
+const known = [];                       // [hi, lo] fingerprints already shown on this phone
+st.hashes.forEach(h => known.push(hexToPair(h)));
+let saveT;
+function persist(){ clearTimeout(saveT); saveT = setTimeout(() => {
+  if (st.seen.length > 30000) st.seen = st.seen.slice(-25000);
+  if (st.hashes.length > 20000) st.hashes = st.hashes.slice(-16000);
+  try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) {}
+}, 400); }
+
+/* ---------- perceptual fingerprint (dHash, 64 bit) ---------- */
+function hexToPair(h){ return [parseInt(h.slice(0,8),16)>>>0, parseInt(h.slice(8,16),16)>>>0]; }
+const pc = n => { n = n - ((n >>> 1) & 0x55555555); n = (n & 0x33333333) + ((n >>> 2) & 0x33333333); return (((n + (n >>> 4)) & 0xF0F0F0F) * 0x1010101) >>> 24; };
+const hcv = document.createElement("canvas"); hcv.width = 9; hcv.height = 8;
+const hcx = hcv.getContext("2d", { willReadFrequently: true });
+function dhash(img){
+  try {
+    hcx.drawImage(img, 0, 0, 9, 8);
+    const d = hcx.getImageData(0, 0, 9, 8).data; let hi = 0, lo = 0, bit = 0;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const i = (y * 9 + x) * 4, a = d[i]*.3 + d[i+1]*.59 + d[i+2]*.11, b = d[i+4]*.3 + d[i+5]*.59 + d[i+6]*.11;
+      if (a > b) { if (bit < 32) hi |= 1 << bit; else lo |= 1 << (bit - 32); } bit++;
+    }
+    return [hi >>> 0, lo >>> 0];
+  } catch (e) { return null; }
+}
+const hex = p => p[0].toString(16).padStart(8,"0") + p[1].toString(16).padStart(8,"0");
+function isRepeat(p){ for (const k of known) if (pc(k[0]^p[0]) + pc(k[1]^p[1]) <= 8) return true; return false; }
+
+/* ---------- saved gallery (IndexedDB) ---------- */
+let db; const saved = new Map(); // id -> {id, blob, t}
+function idb(){ return new Promise((res, rej) => { const r = indexedDB.open("memeDailies3", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("saved", { keyPath: "id" });
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+const tx = (mode, fn) => new Promise((res, rej) => { const t = db.transaction("saved", mode); const out = fn(t.objectStore("saved")); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); });
+async function loadSaved(){
+  db = await idb();
+  const all = await tx("readonly", s => s.getAll());
+  (all || []).forEach(r => saved.set(r.id, r));
+  if (!st.migrated) { await migrateOld(); st.migrated = true; persist(); }
+  updateCount();
+}
+// bring memes saved in the previous version into the new gallery
+function migrateOld(){ return new Promise(res => {
+  let req; try { req = indexedDB.open("memeDailies2"); } catch (e) { return res(); }
+  req.onupgradeneeded = e => { e.target.transaction.abort(); };
+  req.onerror = () => res();
+  req.onsuccess = async () => {
+    const old = req.result; const names = [...old.objectStoreNames]; const found = [];
+    for (const n of names) {
+      const rows = await new Promise(r => { try { const g = old.transaction(n).objectStore(n).getAll(); g.onsuccess = () => r(g.result || []); g.onerror = () => r([]); } catch (e) { r([]); } });
+      rows.forEach((row, i) => { const blob = row instanceof Blob ? row : row && Object.values(row).find(v => v instanceof Blob);
+        if (blob) found.push({ id: "old_" + (row.id || n + i), blob, t: row.t || row.savedAt || Date.now() - i }); });
+    }
+    old.close();
+    for (const r of found) if (!saved.has(r.id)) { saved.set(r.id, r); try { await tx("readwrite", s => s.put(r)); } catch (e) {} }
+    res();
+  };
+}); }
+function updateCount(){ $("#savedN").textContent = saved.size; $("#galSub").textContent = saved.size === 1 ? "1 meme" : saved.size + " memes"; }
+
+/* ---------- reading the text inside memes (runs on the phone) ---------- */
+let ocr = null;
+const ocrReady = (async () => {
+  try {
+    await new Promise((res, rej) => {                       // load the text reader without blocking the app
+      const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      sc.onload = res; sc.onerror = rej; setTimeout(rej, 20000); document.head.appendChild(sc); });
+    if (!window.Tesseract) return null;
+    const sch = Tesseract.createScheduler();
+    for (let i = 0; i < 2; i++) sch.addWorker(await Tesseract.createWorker("eng", 1));
+    return (ocr = sch);
+  } catch (e) { return null; }
+})();
+const STOP = new Set("the a an to is you and i of it me my when in that this for on be not with your what do are was so just like he she they we how why who if but no have can get all".split(" "));
+const ocv = document.createElement("canvas"), ocx = ocv.getContext("2d", { willReadFrequently: true });
+async function textOk(img){
+  const sch = ocr || await Promise.race([ocrReady, sleep(25000)]);
+  if (!sch) return true;                                     // filter unavailable: let it through
+  const w = Math.min(900, img.naturalWidth); ocv.width = w; ocv.height = Math.round(img.naturalHeight * w / img.naturalWidth);
+  ocx.drawImage(img, 0, 0, ocv.width, ocv.height);
+  let text = "";
+  try { text = (await sch.addJob("recognize", ocv)).data.text || ""; } catch (e) { return true; }
+  if (BLOCK.test(text)) return false;                        // politics, games, etc. written in the picture
+  if (/\b20(0\d|1\d|2[0-4])\b/.test(text)) return false;     // dated before 2025: old screenshot
+  if (/[Ѐ-ӿ؀-ۿऀ-෿぀-ヿ一-鿿가-힯]/.test(text)) return false;
+  const words = (text.toLowerCase().match(/[a-z']{2,}/g) || []);
+  if (words.length >= 6 && !words.some(x => STOP.has(x))) return false;   // lots of text, none of it English
+  return true;
+}
+
+/* =========================================================
+   SEARCH ENGINE
+   ========================================================= */
+const buckets = new Map();  // source -> candidates waiting for a check
+const pooled = new Set();
+const poolSize = () => { let n = 0; for (const a of buckets.values()) n += a.length; return n; };
+const liveSources = () => [...buckets.values()].filter(a => a.length).length;
+function addCand(c){ if (pooled.has(c.id)) return false; pooled.add(c.id); if (!buckets.has(c.src)) buckets.set(c.src, []); buckets.get(c.src).push(c); return true; }
+const feed = [];            // ready memes, in order shown
+const inFeed = new Set();
+let newestRid = 0;          // newest reddit post id seen = "now"
+let subBag = [], arenaDone = new Set(), failures = {}, emptyRuns = 0, fetching = 0;
+
+function nextSub(){
+  if (!subBag.length) { Object.entries(SUBS).forEach(([s, w]) => { if ((failures[s] || 0) < 3) for (let i = 0; i < w; i++) subBag.push(s); }); shuffle(subBag); }
+  return subBag.pop();
+}
+const okTitle = t => !BLOCK.test(t || "") && !/[Ѐ-ӿ؀-ۿऀ-෿぀-ヿ一-鿿가-힯]/.test(t || "");
+
+async function fetchReddit(){
+  const sub = nextSub(); if (!sub) return 0;
+  try {
+    const d = await getJSON(`https://meme-api.com/gimme/${sub}/50`); const list = d.memes || []; health.api = "ok";
+    if (!list.length) throw 0;
+    let added = 0;
+    for (const m of list) {
+      const pid = (m.postLink || "").split("/").pop(); const rid = parseInt(pid, 36) || 0;
+      if (rid > newestRid) newestRid = rid;
+      m._rid = rid; m._pid = pid;
+    }
+    for (const m of list) {
+      const id = "r_" + m._pid;
+      if (m.nsfw || m.spoiler || !m.url || /\.(gif|gifv|mp4)(\?|$)/i.test(m.url)) continue;
+      if (!okTitle(m.title)) continue;
+      if ((newestRid - m._rid) / 1.43e6 > MAX_AGE_DAYS) continue;   // older than ~10 days
+      if (seen.has(id) || inFeed.has(id)) continue;
+      if (addCand({ id, src: sub, raw: m.url })) added++;
+    }
+    return added;
+  } catch (e) { failures[sub] = (failures[sub] || 0) + 1; if (health.api !== "ok") health.api = "fail"; return 0; }
+}
+
+async function fetchArena(){
+  const left = ARENA.filter(c => !arenaDone.has(c)); if (!left.length) return 0;
+  const slug = left[Math.random() * left.length | 0]; arenaDone.add(slug);
+  try {
+    const info = await getJSON(`https://api.are.na/v2/channels/${slug}?per=1`);
+    const per = 50, page = Math.max(1, Math.ceil((info.length || 50) / per));
+    const d = await getJSON(`https://api.are.na/v2/channels/${slug}/contents?per=${per}&page=${page}`);
+    let added = 0; const cutoff = Date.now() - ARENA_MAX_DAYS * 864e5;
+    for (const b of d.contents || []) {
+      const id = "a_" + b.id, u = b.image && (b.image.large || b.image.display || b.image.original || {}).url;
+      if (b.class !== "Image" || !u || /\.gif(\?|$)/i.test(u)) continue;
+      if (new Date(b.created_at).getTime() < cutoff) continue;
+      if (!okTitle(b.title) || !okTitle(b.description)) continue;
+      if (seen.has(id) || inFeed.has(id)) continue;
+      if (addCand({ id, src: "arena", raw: u })) added++;
+    }
+    return added;
+  } catch (e) { return 0; }
+}
+
+// big list of fresh meme links collected by GitHub every 3 hours (feed.json)
+const health = { feed: "?", api: "?", img: "?" };
+let feedLoadedAt = 0;
+async function fetchSiteFeed(){
+  feedLoadedAt = Date.now();
+  try {
+    const d = await getJSON("feed.json?" + Date.now());
+    let added = 0;
+    for (const m of shuffle(d.items || [])) {
+      if (seen.has(m.id) || inFeed.has(m.id) || !m.url) continue;
+      if (addCand({ id: m.id, src: m.src, raw: m.url })) added++;
+    }
+    health.feed = "ok"; return added;
+  } catch (e) { health.feed = "fail"; return 0; }
+}
+
+async function refill(){
+  if (fetching >= 2) return; fetching++;
+  try {
+    const n = Date.now() - feedLoadedAt > 30 * 60e3 ? await fetchSiteFeed()
+            : Math.random() < .15 ? await fetchArena() : await fetchReddit();
+    emptyRuns = n ? 0 : emptyRuns + 1;
+  } finally { fetching--; }
+}
+
+// take a candidate (avoid the same source twice in a row), load and check it
+let lastSrc = "";
+function takeCandidate(){
+  const srcs = [...buckets.entries()].filter(([, a]) => a.length); if (!srcs.length) return null;
+  let opts = srcs.filter(([s]) => s !== lastSrc); if (!opts.length) opts = srcs;
+  const a = opts[Math.random() * opts.length | 0][1];
+  return a.splice(Math.random() * a.length | 0, 1)[0];
+}
+function loadImg(url, plain){ return new Promise(res => { const im = new Image(); if (!plain) im.crossOrigin = "anonymous"; im.decoding = "async";
+  const to = setTimeout(() => res(null), 15000);
+  im.onload = () => { clearTimeout(to); res(im); }; im.onerror = () => { clearTimeout(to); res(null); }; im.src = url; }); }
+
+async function check(c){
+  let im = null;
+  if (!c.view) {
+    for (const make of [wsrv, weserv]) { c.view = make(c.raw); im = await loadImg(c.view); if (im) break; }
+    if (im) health.img = "ok";
+    else {                                                 // image service unreachable: show the original
+      if (health.img !== "ok") health.img = "fail";
+      im = await loadImg(c.raw, true); if (!im) return false;
+      c.view = c.raw; c.direct = true; c.w = im.naturalWidth; c.h = im.naturalHeight; return true;
+    }
+  } else im = await loadImg(c.view);
+  if (!im || im.naturalWidth < 280 || im.naturalHeight < 200) return false;
+  const r = im.naturalHeight / im.naturalWidth; if (r > 3.2 || r < .25) return false;   // skip giant strips & banners
+  const h = dhash(im);
+  if (h) { if (isRepeat(h)) { seen.add(c.id); return false; } known.push(h); c.hash = hex(h); }
+  if (!(await textOk(im))) { seen.add(c.id); return false; }
+  c.w = im.naturalWidth; c.h = im.naturalHeight;
+  return true;
+}
+
+let workers = 0, caughtUp = false;
+async function worker(){
+  workers++;
+  try {
+    while (feed.length - cur < AHEAD) {
+      if (liveSources() < 6 && fetching < 2) refill();          // keep many sources mixed
+      if (poolSize() < 8) {
+        if (emptyRuns > Object.keys(SUBS).length * 2) { caughtUp = true; renderWait(); return; }
+        await refill();
+        if (!poolSize()) { await sleep(Math.min(8000, 400 * (emptyRuns + 1))); continue; }
+      }
+      const c = takeCandidate(); if (!c) continue;
+      if (await check(c)) { lastSrc = c.src; addToFeed(c); }
+    }
+  } finally { workers--; }
+}
+function pump(){ caughtUp = false; for (let i = workers; i < 4; i++) worker(); }
+
+/* =========================================================
+   FEED UI
+   ========================================================= */
+const pager = $("#feed");
+let cur = 0;                 // index in feed of the meme on screen
+const waitSlide = document.createElement("div");
+waitSlide.className = "slide wait";
+pager.appendChild(waitSlide);
+function renderWait(){
+  waitSlide.innerHTML = caughtUp
+    ? `<div><b>You've seen every fresh meme</b>New ones get posted all the time.<br><button class="retry" id="retry">Search again</button></div>`
+    : `<div><div class="dots"><i></i><i></i><i></i></div><b>Searching for fresh memes</b>${ocr ? "Reddit, Are.na and the rest of the internet" : "First time takes a few seconds while the filter loads"}${diag()}</div>`;
+  const b = $("#retry"); if (b) b.onclick = () => { emptyRuns = 0; failures = {}; arenaDone.clear(); renderWait(); pump(); };
+}
+function diag(){
+  if (Date.now() - startedAt < 10000) return "";
+  const mark = v => v === "ok" ? "✓" : v === "fail" ? "✕" : "…";
+  return `<div style="margin-top:22px;font-size:13px;line-height:1.7;text-align:left;display:inline-block">${mark(health.feed)} meme list (feed.json)<br>${mark(health.api)} meme-api.com<br>${mark(health.img)} image service<br>${mark(ocr ? "ok" : "?")} text filter</div>`;
+}
+const startedAt = Date.now();
+setInterval(() => { if (!feed.length && !caughtUp) renderWait(); }, 3000);
+renderWait();
+ocrReady.then(() => { if (!feed.length) renderWait(); });
+
+function addToFeed(c){
+  const before = pager.querySelectorAll(".slide[data-i]").length, w = pager.clientWidth;
+  const onWait = pageIndex(pager) >= before;            // looking at the "searching" slide
+  feed.push(c); inFeed.add(c.id);
+  const s = document.createElement("div"); s.className = "slide"; s.dataset.i = feed.length - 1;
+  s.innerHTML = `<img alt="" draggable="false">`;
+  pager.insertBefore(s, waitSlide);
+  if (onWait) pager.scrollLeft = before * w;           // show the new meme instead of sliding past it
+  windowImages();
+  if (onWait) onPage();
+}
+
+// only keep real images near the screen (iPhone memory)
+function windowImages(){
+  pager.querySelectorAll(".slide[data-i]").forEach(s => {
+    const i = +s.dataset.i, img = s.firstChild, near = i >= cur - 3 && i <= cur + 4;
+    if (near && !img.getAttribute("src")) img.src = feed[i].view;
+    else if (!near && img.getAttribute("src")) img.removeAttribute("src");
+  });
+}
+
+function pageIndex(p){ return Math.round(p.scrollLeft / Math.max(1, p.clientWidth)); }
+let firstDom = 0;   // feed index of the first slide still in the DOM
+function onPage(){
+  const i = firstDom + pageIndex(pager);
+  const item = feed[i];
+  if (i !== cur) { cur = i; if (cur > 0 && !st.hinted) { st.hinted = true; persist(); $("#hint").style.opacity = 0; } }
+  if (item && !seen.has(item.id)) { seen.add(item.id); st.seen.push(item.id); if (item.hash) st.hashes.push(item.hash); persist(); }
+  setHeart();
+  windowImages();
+  pump();
+}
+let scrollT;
+pager.addEventListener("scroll", () => { clearTimeout(scrollT); scrollT = setTimeout(() => { onPage(); trim(); }, 90); }, { passive: true });
+
+// drop very old slides so endless scrolling stays light
+function trim(){
+  const slides = pager.querySelectorAll(".slide[data-i]");
+  if (slides.length < 240 || cur - firstDom < 160) return;
+  const w = pager.clientWidth, drop = 100;
+  for (let k = 0; k < drop; k++) slides[k].remove();
+  firstDom += drop; pager.scrollLeft -= drop * w;
+}
+
+function setHeart(){ const it = feed[cur]; $("#heart").classList.toggle("on", !!(it && saved.has(it.id))); }
+
+async function toggleSave(force){
+  const it = feed[cur]; if (!it) return;
+  const btn = $("#heart");
+  if (saved.has(it.id)) { if (force) return; saved.delete(it.id); tx("readwrite", s => s.delete(it.id)); setHeart(); updateCount(); toast("Removed"); return; }
+  btn.classList.remove("pop"); void btn.offsetWidth; btn.classList.add("pop");
+  const rec = { id: it.id, blob: null, t: Date.now() };
+  saved.set(it.id, rec); setHeart(); updateCount();
+  try {
+    if (it.direct) { rec.url = it.view; await tx("readwrite", s => s.put(rec)); toast("Saved"); return; }
+    let blob = await (await fetch(it.view)).blob();
+    if (blob.type !== "image/jpeg") blob = await toJpeg(blob);
+    rec.blob = blob; await tx("readwrite", s => s.put(rec)); toast("Saved");
+  } catch (e) { saved.delete(it.id); setHeart(); updateCount(); toast("Couldn't save, try again"); }
+}
+async function toJpeg(blob){
+  const bmp = await createImageBitmap(blob); const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0);
+  return await new Promise(r => c.toBlob(r, "image/jpeg", .9));
+}
+$("#heart").onclick = () => toggleSave();
+// double-tap a meme to save it
+let lastTap = 0;
+pager.addEventListener("touchend", e => { if (e.touches.length) return; const n = Date.now(); if (n - lastTap < 300) { burst(); toggleSave(true); lastTap = 0; } else lastTap = n; });
+pager.addEventListener("dblclick", () => { burst(); toggleSave(true); });
+function burst(){ if (!feed[cur]) return; const b = $("#burst"); b.classList.remove("go"); void b.offsetWidth; b.classList.add("go"); }
+
+// keyboard on computers
+document.addEventListener("keydown", e => {
+  const p = $("#view").classList.contains("open") ? $("#vpager") : $("#gal").classList.contains("open") ? null : pager;
+  if (!p) return;
+  if (e.key === "ArrowRight") p.scrollBy({ left: p.clientWidth, behavior: "smooth" });
+  if (e.key === "ArrowLeft") p.scrollBy({ left: -p.clientWidth, behavior: "smooth" });
+  if (e.key === " " && p === pager) { e.preventDefault(); toggleSave(); }
+});
+
+/* =========================================================
+   GALLERY + VIEWER
+   ========================================================= */
+const urls = new Map();
+const urlFor = r => { if (!r.blob) return r.url || ""; if (!urls.has(r.id)) urls.set(r.id, URL.createObjectURL(r.blob)); return urls.get(r.id); };
+const list = () => [...saved.values()].filter(r => r.blob || r.url).sort((a, b) => b.t - a.t);
+
+$("#openGal").onclick = () => {
+  const L = list(), g = $("#grid");
+  g.innerHTML = L.length ? "" : `<div class="empty" style="grid-column:1/-1"><b>Nothing saved yet</b>Tap ♥ on a meme you love, or double-tap it.</div>`;
+  L.forEach((r, i) => { const b = document.createElement("button"); b.innerHTML = `<img alt="" loading="lazy" src="${urlFor(r)}">`; b.onclick = () => openViewer(i); g.appendChild(b); });
+  $("#gal").classList.add("open"); $("#gal").scrollTop = 0;
+};
+document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => { $("#" + b.dataset.close).classList.remove("open"); if (b.dataset.close === "view") $("#openGal").onclick(); });
+
+let vlist = [], vcur = 0;
+const vp = $("#vpager");
+function openViewer(i){
+  vlist = list(); vp.innerHTML = vlist.map(() => `<div class="slide"><img alt=""></div>`).join("");
+  $("#view").classList.add("open");
+  vp.scrollLeft = i * vp.clientWidth; vcur = -1; onView();
+}
+function onView(){
+  const i = Math.min(vlist.length - 1, pageIndex(vp)); vcur = i;
+  [...vp.children].forEach((s, k) => { const img = s.firstChild; if (Math.abs(k - i) <= 2) { if (!img.getAttribute("src")) img.src = urlFor(vlist[k]); } else img.removeAttribute("src"); });
+  $("#vcount").textContent = vlist.length ? `${i + 1} / ${vlist.length}` : "";
+  resetUnsave();
+}
+let vT; vp.addEventListener("scroll", () => { clearTimeout(vT); vT = setTimeout(onView, 90); }, { passive: true });
+
+$("#toPhotos").onclick = async () => {
+  const r = vlist[vcur]; if (!r) return;
+  if (!r.blob) { toast("Press and hold the meme → Save to Photos"); return; }
+  const file = new File([r.blob], `meme-${String(r.id).replace(/\W/g, "")}.jpg`, { type: "image/jpeg" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); }
+    catch (e) { if (e.name === "NotAllowedError") toast("Tap once more"); }
+  } else {
+    const a = document.createElement("a"); a.href = urlFor(r); a.download = file.name; a.click();
+  }
+};
+let armed = false;
+function resetUnsave(){ armed = false; const b = $("#unsave"); b.classList.remove("warn"); b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>`; }
+$("#unsave").onclick = async () => {
+  const b = $("#unsave"), r = vlist[vcur]; if (!r) return;
+  if (!armed) { armed = true; b.classList.add("warn"); b.textContent = "Remove?"; return; }
+  saved.delete(r.id); await tx("readwrite", s => s.delete(r.id)); updateCount(); setHeart();
+  vlist.splice(vcur, 1); vp.children[vcur].remove();
+  if (!vlist.length) { $("#view").classList.remove("open"); $("#openGal").onclick(); return; }
+  onView(); toast("Removed");
+};
+
+/* ---------- start ---------- */
+(async () => {
+  if (st.hinted) $("#hint").style.opacity = 0;
+  try { await loadSaved(); } catch (e) {}
+  await Promise.all([fetchSiteFeed(), ...Array.from({ length: 3 }, fetchReddit)]);   // start with a mix
+  setTimeout(() => { if (!feed.length) renderWait(); }, 12000);
+  pump();
+})();
+addEventListener("resize", () => { pager.scrollLeft = (cur - firstDom) * pager.clientWidth; });
+</script>
+</body>
+</html>
